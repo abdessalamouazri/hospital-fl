@@ -1,0 +1,48 @@
+# Server + four hospital clients. Each hospital mounts ONLY its own file.
+# Start:  docker compose -f docker/compose.yaml up --build -d
+# Train:  flwr run . docker --stream
+x-hospital: &hospital
+  build: { context: .., dockerfile: docker/Dockerfile }
+  image: hospital-fl:latest
+  depends_on: [superlink]
+  volumes: [ "../reports:/app/reports" ]
+
+services:
+  superlink:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    image: hospital-fl:latest
+    command: flower-superlink --insecure --host 0.0.0.0 --port 9093 --disable-runtime-dependency-installation
+    ports: [ "9093:9093" ]           # single HTTP API (Fleet + Control), used by SuperNodes and `flwr run`
+    volumes: [ "../reports:/app/reports" ]
+
+  cleveland:
+    <<: *hospital
+    command: flower-supernode --insecure --superlink superlink:9093
+             --node-config "hospital='cleveland'"
+    volumes:
+      - ../data/raw/cleveland.data:/app/data/raw/cleveland.data:ro
+      - ../reports:/app/reports
+
+  hungarian:
+    <<: *hospital
+    command: flower-supernode --insecure --superlink superlink:9093
+             --node-config "hospital='hungarian'"
+    volumes:
+      - ../data/raw/hungarian.data:/app/data/raw/hungarian.data:ro
+      - ../reports:/app/reports
+
+  switzerland:
+    <<: *hospital
+    command: flower-supernode --insecure --superlink superlink:9093
+             --node-config "hospital='switzerland'"
+    volumes:
+      - ../data/raw/switzerland.data:/app/data/raw/switzerland.data:ro
+      - ../reports:/app/reports
+
+  va:
+    <<: *hospital
+    command: flower-supernode --insecure --superlink superlink:9093
+             --node-config "hospital='va'"
+    volumes:
+      - ../data/raw/va.data:/app/data/raw/va.data:ro
+      - ../reports:/app/reports

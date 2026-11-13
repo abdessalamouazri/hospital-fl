@@ -1,0 +1,24 @@
+# Every parameter the project uses lives here. Nothing is hard-coded elsewhere.
+seed: 42
+
+data:
+  raw_dir: data/raw
+  hospitals: [cleveland, hungarian, switzerland, va]
+  columns: [age, sex, cp, trestbps, chol, fbs, restecg, thalach, exang,
+            oldpeak, slope, ca, thal, num]
+  target: num                 # 0 = no disease, 1-4 = disease severity
+  missing_marker: "?"
+  # Dropped because >50% missing at one or more hospitals (see reports/data_profile.md)
+  drop_columns: [ca, thal, slope, chol, fbs]
+  test_fraction: 0.2          # per-hospital hold-out, stratified by target
+
+model:
+  hidden_units: 16
+  dropout: 0.0
+
+train:
+  rounds: 10
+  local_epochs: 3
+  batch_size: 16
+  learning_rate: 0.01
+  optimizer: adam
