@@ -1,0 +1,221 @@
+<title>Hospital-fl Interface Sketches</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one column of six sketches, two per interface row on wide screens; each sketch is a
+   fixed-ratio frame drawn with plain boxes so structure, not colour, carries the idea. */
+:root {
+  --bg: #eef1f4; --paper: #f8f9fb; --ink: #1c2430; --ink-2: #4b5665; --ink-3: #8a94a3;
+  --rule: #cfd6de; --fed: #3b5b8c; --fed-soft: #dbe4f1; --sick: #9b2335; --sick-soft: #f3dde0;
+  --ok: #2f6b4f; --ok-soft: #dcebe2;
+  --display: "Literata", Georgia, "Times New Roman", serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171c23; --paper: #1f2630; --ink: #e6eaef; --ink-2: #b4bcc7; --ink-3: #7e8896;
+  --rule: #39434f; --fed: #8fb0dd; --fed-soft: #27364c; --sick: #e07a8a; --sick-soft: #4a2730;
+  --ok: #7fc39f; --ok-soft: #24402f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171c23; --paper: #1f2630; --ink: #e6eaef; --ink-2: #b4bcc7; --ink-3: #7e8896;
+  --rule: #39434f; --fed: #8fb0dd; --fed-soft: #27364c; --sick: #e07a8a; --sick-soft: #4a2730;
+  --ok: #7fc39f; --ok-soft: #24402f; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.45;
+  padding-block: clamp(24px, 4vw, 56px); padding-inline: 16px; }
+main { max-width: 1180px; margin-inline: auto; display: grid; gap: clamp(28px, 4vw, 56px); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); line-height: 1.1; }
+h2 { font-size: clamp(1.25rem, 2.2vw, 1.6rem); }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 64ch; color: var(--ink-2); }
+.lede { display: grid; gap: 10px; }
+.lede p + p { margin-top: 2px; }
+.eyebrow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); }
+.row { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.sketch { display: grid; gap: 10px; min-width: 0; }
+.frame { background: var(--paper); border: 1px solid var(--rule); aspect-ratio: 16 / 10; position: relative;
+  overflow: hidden; font-size: 0.62rem; color: var(--ink-2); padding: 7%; display: grid; gap: 4%; }
+.frame.phone { aspect-ratio: 9 / 16; width: min(100%, 230px); margin-inline: auto; padding: 8% 7%; }
+.tag { position: absolute; top: 8px; right: 8px; font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 2px 7px; border: 1px solid var(--fed); color: var(--fed); border-radius: 999px; background: var(--paper); }
+.caption { display: grid; gap: 4px; }
+.caption .why { font-size: 0.9rem; }
+.caption .how { font-size: 0.82rem; color: var(--ink-3); }
+.box { border: 1px solid var(--rule); min-height: 10px; }
+.line { height: 5px; background: var(--rule); border-radius: 2px; }
+.line.ink { background: var(--ink-2); }
+.line.short { width: 55%; } .line.xshort { width: 32%; }
+.word { font-family: var(--display); color: var(--ink); font-size: 1.05em; }
+.cols { display: grid; gap: 4%; min-width: 0; }
+svg { display: block; width: 100%; height: auto; }
+.plot { stroke: var(--fed); fill: none; stroke-width: 1.4; }
+.plot.thin { stroke: var(--ink-3); stroke-width: 0.9; }
+.marker { fill: var(--fed); }
+.grid { stroke: var(--rule); stroke-width: 0.6; }
+.decision { font-family: var(--display); font-size: 1.5em; color: var(--sick); }
+.pill { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 0.9em; }
+.pill.fed { background: var(--fed-soft); color: var(--fed); }
+.pill.sick { background: var(--sick-soft); color: var(--sick); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.bar { height: 7px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--fed); }
+table.mini { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.mini td, table.mini th { padding: 1px 3px; border-bottom: 1px solid var(--rule); text-align: right; font-weight: 400; }
+table.mini td:first-child, table.mini th:first-child { text-align: left; }
+.pick { border-top: 1px solid var(--rule); padding-top: 22px; display: grid; gap: 10px; }
+.pick ul { margin: 0; padding-left: 1.1em; color: var(--ink-2); max-width: 70ch; }
+.pick li + li { margin-top: 6px; }
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.9em; background: var(--fed-soft); padding: 0 4px; border-radius: 3px; }
+</style>
+
+<main>
+  <header class="lede">
+    <span class="eyebrow">hospital-fl · design sketches · 15 Nov 2026</span>
+    <h1>Two interfaces, three variants each</h1>
+    <p>The <strong>monitor</strong> is for the team running a federation: is the run healthy, which hospital drags the average, what left each site. The <strong>client</strong> is for a nurse or doctor with one patient in front of them: eight values typed in or scanned from the intake sheet's QR code, one probability, every number behind it.</p>
+    <p>Boxes stand for real widgets; numbers are the current model's (run of 15 Nov, round 14 of 17, pooled test accuracy 0.870). The two sketches marked <span class="pill fed">recommended</span> are what I build first.</p>
+  </header>
+
+  <section class="sketch">
+    <span class="eyebrow">Interface 1 · Monitor</span>
+    <h2>Watching a run, then auditing it</h2>
+  </section>
+
+  <div class="row">
+    <article class="sketch">
+      <div class="frame">
+        <div style="display:grid;grid-template-columns:1fr auto;gap:2%"><span class="word">Run 1416…2587 · round 17 of 20 · stopped (patience 3)</span><span class="pill fed">best 14</span></div>
+        <svg viewBox="0 0 320 70" aria-label="aggregated loss per round">
+          <line class="grid" x1="20" y1="60" x2="310" y2="60"/><line class="grid" x1="20" y1="35" x2="310" y2="35"/><line class="grid" x1="20" y1="10" x2="310" y2="10"/>
+          <polyline class="plot thin" points="20,14 37,22 54,30 71,36 88,40 105,42 122,44 139,45 156,45 173,46 190,46 207,47 224,47 241,46 258,47 275,48 292,48"/>
+          <polyline class="plot" points="20,8 37,18 54,26 71,32 88,36 105,38 122,39 139,40 156,41 173,41 190,42 207,42 224,42 241,41 258,42 275,43 292,43"/>
+          <circle class="marker" cx="241" cy="41" r="2.4"/><line class="grid" x1="241" y1="5" x2="241" y2="60" stroke-dasharray="2 2"/>
+        </svg>
+        <table class="mini"><tr><th>round</th><th>train</th><th>val</th><th>test acc</th><th>cle</th><th>hun</th><th>swi</th><th>va</th></tr>
+          <tr><td>14 ★</td><td>0.456</td><td>0.455</td><td>0.870</td><td>0.885</td><td>0.881</td><td>0.880</td><td>0.825</td></tr>
+          <tr><td>15</td><td>0.455</td><td>0.456</td><td>0.865</td><td>0.885</td><td>0.864</td><td>0.880</td><td>0.825</td></tr>
+          <tr><td>16</td><td>0.456</td><td>0.456</td><td>0.859</td><td>0.869</td><td>0.864</td><td>0.880</td><td>0.825</td></tr></table>
+        <div class="line short"></div><div class="line xshort"></div>
+      </div>
+      <div class="caption"><h3>A · Lab report</h3>
+        <p class="why">One column, the round table is the spine, one chart above it. Reads like the Markdown reports already in <code>reports/</code>.</p>
+        <p class="how">Cheapest to build; weakest at "which hospital is the problem": four hospital columns in a table, no shape.</p></div>
+    </article>
+
+    <article class="sketch">
+      <div class="frame"><span class="tag">recommended</span>
+        <div style="display:grid;grid-template-columns:1.1fr 2fr;gap:5%;height:100%">
+          <div style="display:grid;gap:5%;align-content:start">
+            <span class="word">Round 17 / 20</span>
+            <div class="bar"><span style="width:85%"></span></div>
+            <span>stopped: val loss flat for 3 rounds<br>kept <strong>round 14</strong> · val 0.455</span>
+            <div class="line"></div>
+            <span>query round · 4 of 4 answered<br>Σx, Σx², n, positives only</span>
+            <div class="line"></div>
+            <span>last run: 0.870 → this run: 0.870</span>
+          </div>
+          <div class="cols" style="grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr">
+            <svg viewBox="0 0 120 60"><text x="2" y="9" font-size="7" fill="currentColor">Cleveland · 0.885</text><polyline class="plot" points="5,45 20,38 35,32 50,28 65,26 80,25 95,25 110,26"/><circle class="marker" cx="95" cy="25" r="2"/></svg>
+            <svg viewBox="0 0 120 60"><text x="2" y="9" font-size="7" fill="currentColor">Hungary · 0.881</text><polyline class="plot" points="5,40 20,34 35,30 50,28 65,27 80,27 95,27 110,28"/><circle class="marker" cx="95" cy="27" r="2"/></svg>
+            <svg viewBox="0 0 120 60"><text x="2" y="9" font-size="7" fill="currentColor">Switzerland · 0.880</text><polyline class="plot" points="5,30 20,33 35,35 50,36 65,36 80,37 95,37 110,37"/><circle class="marker" cx="95" cy="37" r="2"/></svg>
+            <svg viewBox="0 0 120 60"><text x="2" y="9" font-size="7" fill="var(--sick)">Long Beach VA · 0.825</text><polyline class="plot" style="stroke:var(--sick)" points="5,20 20,24 35,28 50,30 65,33 80,34 95,35 110,36"/><circle class="marker" style="fill:var(--sick)" cx="95" cy="35" r="2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="caption"><h3>B · Control room</h3>
+        <p class="why">Left rail: where the run is, why it stopped, what left the hospitals. Right: one small loss curve per hospital on the same scale, so the one that drags shows as a shape, not a number.</p>
+        <p class="how">Refreshes every few seconds while <code>server.jsonl</code> grows. A run selector compares with earlier runs. Audit tables below the fold.</p></div>
+    </article>
+
+    <article class="sketch">
+      <div class="frame">
+        <div style="display:grid;grid-template-columns:14px 1fr;gap:3%;height:100%">
+          <div style="border-left:1px solid var(--fed);margin-left:6px"></div>
+          <div style="display:grid;gap:6%;align-content:start;margin-left:-8%">
+            <div><span class="pill fed">20:35:53</span> run started · 16 parameters · 15 inputs</div>
+            <div><span class="pill fed">20:36:01</span> query · Cleveland sent Σx, Σx², n=242, pos=111</div>
+            <div><span class="pill fed">20:36:02</span> query · Hungary sent Σx, Σx², n=199, pos=72</div>
+            <div><span class="pill fed">20:36:08</span> round 1 · 4 weight vectors in, 1 out · val 0.569</div>
+            <div><span class="pill fed">20:38:40</span> round 14 · val 0.455 · <strong>new best</strong></div>
+            <div><span class="pill fed">20:39:26</span> round 17 · stopped · best kept</div>
+            <div class="line short"></div>
+          </div>
+        </div>
+      </div>
+      <div class="caption"><h3>C · Ledger</h3>
+        <p class="why">Every event in order, each line saying exactly what crossed the hospital boundary. The privacy story is the interface.</p>
+        <p class="how">Strong for an auditor, weak for live monitoring: no curves, hard to compare hospitals. Best as a tab inside B.</p></div>
+    </article>
+  </div>
+
+  <section class="sketch">
+    <span class="eyebrow">Interface 2 · Client</span>
+    <h2>One patient, by hand or by QR</h2>
+  </section>
+
+  <div class="row">
+    <article class="sketch">
+      <div class="frame">
+        <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:6%;height:100%">
+          <div style="display:grid;gap:3%;align-content:start">
+            <span class="word">Intake sheet · Long Beach VA</span>
+            <table class="mini"><tr><td>age</td><td>63</td><td>sex</td><td>male</td></tr><tr><td>chest pain</td><td>asymptomatic</td><td>resting BP</td><td>140</td></tr><tr><td>resting ECG</td><td>normal</td><td>max heart rate</td><td>150</td></tr><tr><td>exercise angina</td><td>no</td><td>ST depression</td><td>1.0</td></tr></table>
+            <span>▢ exercise test not done</span>
+            <div class="line xshort"></div>
+          </div>
+          <div style="display:grid;gap:4%;align-content:start;border-left:1px solid var(--rule);padding-left:6%">
+            <span class="eyebrow">result</span>
+            <span class="decision">disease</span>
+            <span>P = 0.81 · shift +1.26</span>
+            <div class="box" style="aspect-ratio:1;width:60%"></div>
+            <span>scan sheet ⟶</span>
+          </div>
+        </div>
+      </div>
+      <div class="caption"><h3>A · Intake sheet</h3>
+        <p class="why">The form is laid out like the paper sheet the nurse already fills in; the result sits in the margin like a stamp. QR scan replaces the typing.</p>
+        <p class="how">Desktop-first. Good for the clinic PC, cramped on a phone.</p></div>
+    </article>
+
+    <article class="sketch">
+      <div class="frame">
+        <div style="display:grid;grid-template-rows:auto 1fr;gap:6%;height:100%">
+          <span class="word">Where did the patient walk in? <span class="pill fed">Long Beach VA ▾</span></span>
+          <div class="cols" style="grid-template-columns:1fr 1fr">
+            <div class="box" style="display:grid;place-items:center;gap:6%;padding:6%"><div class="box" style="width:45%;aspect-ratio:1"></div><span class="word">Scan QR</span><span>camera or photo of the sheet</span></div>
+            <div class="box" style="display:grid;place-items:center;gap:6%;padding:6%"><div style="width:60%;display:grid;gap:5px"><div class="line"></div><div class="line"></div><div class="line short"></div></div><span class="word">Enter by hand</span><span>eight fields</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="caption"><h3>B · Two doors</h3>
+        <p class="why">A choice screen first, then the result page. Clear for a first-time user.</p>
+        <p class="how">One extra step on every patient; the result page is the same as in C, so this is C with a lobby.</p></div>
+    </article>
+
+    <article class="sketch">
+      <div class="frame phone"><span class="tag">recommended</span>
+        <span class="eyebrow">Long Beach VA</span>
+        <div class="box" style="aspect-ratio:4/3;display:grid;place-items:center;background:var(--fed-soft);border-color:var(--fed)"><span>▣ scan the sheet's QR</span></div>
+        <span style="text-align:center">or enter by hand ▾</span>
+        <div class="line ink"></div>
+        <span class="decision">disease</span>
+        <div class="bar"><span style="width:81%;background:var(--sick)"></span></div>
+        <span>81 % · at Cleveland the same values give 52 %</span>
+        <table class="mini"><tr><td>ST depression 1.0</td><td>+0.62</td></tr><tr><td>asymptomatic pain</td><td>+0.58</td></tr><tr><td>male</td><td>+0.41</td></tr><tr><td>max HR 150</td><td>−0.19</td></tr></table>
+        <span>prior shift +1.26 · z, logit, scaler below</span>
+        <div class="line short"></div>
+      </div>
+      <div class="caption"><h3>C · Phone first</h3>
+        <p class="why">The camera is the first thing on screen because the QR lives on paper and the scanner is a phone. The result is a word, a bar, the same patient at the other hospitals, and the inputs that moved the logit most. The full breakdown (z-scores, scaler, model card) stays one tap down.</p>
+        <p class="how">Same page is a narrow column on desktop with the breakdown beside it. The QR encodes a link, so a phone camera app opens the page prefilled with no app installed.</p></div>
+    </article>
+  </div>
+
+  <section class="pick">
+    <h2>What I build</h2>
+    <ul>
+      <li><strong>Monitor B</strong>, with C's ledger as a second tab. One Streamlit page reading <code>reports/server.jsonl</code> and <code>reports/hospital_*.jsonl</code>, live while a run is going, with a run selector for past runs.</li>
+      <li><strong>Client C</strong>. Scan (camera or photo), decode the QR, prefill the eight fields, score, show the word first. A "make this patient's QR" section produces the code for the intake sheet, encoding a link that opens the page prefilled.</li>
+      <li>Both pages share one theme file and the existing <code>Predictor</code>; the old <code>scripts/app.py</code> inspector stays as a third page for the engineer.</li>
+    </ul>
+    <p>Switching to A or B later costs a layout file, not the logic.</p>
+  </section>
+</main>

@@ -1,0 +1,29 @@
+{
+  "rows": 303,
+  "positives": 216,
+  "unavailable": [
+    "chol",
+    "exang",
+    "thalach",
+    "oldpeak",
+    "slope",
+    "ca",
+    "thal"
+  ],
+  "cp": {
+    "1": 164,
+    "2": 93,
+    "3": 16,
+    "4": 30
+  },
+  "restecg": {
+    "0": 157,
+    "1": 126,
+    "2": 20
+  },
+  "sex": {
+    "0": 127,
+    "1": 176
+  },
+  "citation": "Alizadehsani et al. 2013, Z-Alizadeh Sani dataset, UCI id 412 (CC BY 4.0), 303 patients, Tehran"
+}

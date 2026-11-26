@@ -1,10 +1,17 @@
-"""Flower ServerApp: owns the global model, never touches patient data."""
-import torch
-from flwr.app import ArrayRecord, ConfigRecord, Context
+"""Flower ServerApp: owns the global model, never touches patient data.
+
+Order of a run: query round (pool scaler + prior) -> up to `rounds` FedAvg
+rounds with the pooled statistics in every round's config, stopping early
+when the aggregated validation loss stalls -> save the best round's weights
+and the model card.
+"""
+from flwr.app import ArrayRecord, Context
 from flwr.serverapp import Grid, ServerApp
 
 from hospital_fl import settings
+from hospital_fl.fl import moments
 from hospital_fl.fl.strategy import ReportingFedAvg
+from hospital_fl.model import bundle
 from hospital_fl.model.mlp import build_model, describe
 from hospital_fl.report.bus_factory import REPORTS_DIR, make_bus
 
@@ -20,20 +27,28 @@ def main(grid: Grid, context: Context) -> None:
     bus.publish("run_started", config=cfg, model=describe(model),
                 features=settings.features(cfg), expected_clients=n_hospitals)
 
+    pooled = moments.collect(grid, cfg)
+    bus.publish("moments_pooled", **pooled)
+
     strategy = ReportingFedAvg(
-        bus, min_available_nodes=n_hospitals,
+        bus, patience=int(cfg["train"].get("patience", 0)), min_delta=float(cfg["train"].get("min_delta", 0.0)),
+        min_available_nodes=n_hospitals,
         min_train_nodes=n_hospitals, min_evaluate_nodes=n_hospitals,
     )
     result = strategy.start(
         grid=grid,
         initial_arrays=ArrayRecord(model.state_dict()),
         num_rounds=cfg["train"]["rounds"],
-        train_config=ConfigRecord({"local_epochs": cfg["train"]["local_epochs"]}),
+        train_config=moments.shared_config(pooled),
+        evaluate_config=moments.shared_config(pooled),
+        should_stop=strategy.should_stop,
     )
 
-    model.load_state_dict(result.arrays.to_torch_state_dict())
-    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    torch.save(model.state_dict(), REPORTS_DIR / "global_model.pt")
-    final = result.evaluate_metrics_clientapp.get(cfg["train"]["rounds"], {})
-    bus.publish("run_finished", final_metrics=dict(final),
-                model_path=str(REPORTS_DIR / "global_model.pt"))
+    best = strategy.best
+    model.load_state_dict(best["arrays"].to_torch_state_dict())
+    card = bundle.save(REPORTS_DIR, model, pooled, cfg, context.run_id)
+    final = result.evaluate_metrics_clientapp.get(best["round"], {})
+    bus.publish("run_finished", final_metrics=dict(final), best_round=best["round"],
+                rounds_run=len(result.evaluate_metrics_clientapp), fixes=card["fixes"],
+                parameters=card["model"]["parameters"], hidden_units=cfg["model"]["hidden_units"],
+                model_path=str(REPORTS_DIR / bundle.WEIGHTS), card_path=str(REPORTS_DIR / bundle.CARD))

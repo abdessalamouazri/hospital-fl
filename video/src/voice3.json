@@ -1,0 +1,70 @@
+[
+ {
+  "id": "title3",
+  "seconds": 17.304
+ },
+ {
+  "id": "problem3",
+  "seconds": 38.88
+ },
+ {
+  "id": "pipeline",
+  "seconds": 42.336
+ },
+ {
+  "id": "features",
+  "seconds": 38.544
+ },
+ {
+  "id": "encoding",
+  "seconds": 44.328
+ },
+ {
+  "id": "standardise",
+  "seconds": 40.056
+ },
+ {
+  "id": "model3",
+  "seconds": 40.416
+ },
+ {
+  "id": "loss",
+  "seconds": 29.4
+ },
+ {
+  "id": "adam",
+  "seconds": 29.352
+ },
+ {
+  "id": "fedavg",
+  "seconds": 32.544
+ },
+ {
+  "id": "labelshift",
+  "seconds": 39.264
+ },
+ {
+  "id": "training3",
+  "seconds": 35.376
+ },
+ {
+  "id": "results3",
+  "seconds": 42.888
+ },
+ {
+  "id": "client1",
+  "seconds": 41.232
+ },
+ {
+  "id": "client2",
+  "seconds": 51.72
+ },
+ {
+  "id": "monitor3",
+  "seconds": 33.408
+ },
+ {
+  "id": "closing3",
+  "seconds": 38.712
+ }
+]

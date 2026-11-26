@@ -1,0 +1,519 @@
+<title>How the Model Decides</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: a scroll story in one 980px column; three interactive figures (training loss, the loss
+   function, the S-curve with a live patient), each drawn as inline SVG from the real model numbers. */
+:root {
+  --bg: #eef1f4; --paper: #f8f9fb; --ink: #1c2430; --ink-2: #4b5665; --ink-3: #8a94a3; --rule: #cfd6de;
+  --fed: #3b5b8c; --fed-soft: #dbe4f1; --sick: #9b2335; --sick-soft: #f3dde0; --ok: #2f6b4f; --ok-soft: #dcebe2;
+  --grid: #dde3ea;
+  --display: "Literata", Georgia, "Times New Roman", serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171c23; --paper: #1f2630; --ink: #e6eaef; --ink-2: #b4bcc7; --ink-3: #7e8896; --rule: #39434f;
+  --fed: #8fb0dd; --fed-soft: #27364c; --sick: #e07a8a; --sick-soft: #4a2730; --ok: #7fc39f; --ok-soft: #24402f; --grid: #2b343f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171c23; --paper: #1f2630; --ink: #e6eaef; --ink-2: #b4bcc7; --ink-3: #7e8896; --rule: #39434f;
+  --fed: #8fb0dd; --fed-soft: #27364c; --sick: #e07a8a; --sick-soft: #4a2730; --ok: #7fc39f; --ok-soft: #24402f; --grid: #2b343f; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.5; padding-block: clamp(24px, 4vw, 56px); padding-inline: 16px; }
+main { max-width: 980px; margin-inline: auto; display: grid; gap: clamp(36px, 5vw, 64px); }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.1; }
+h2 { font-size: clamp(1.3rem, 2.4vw, 1.7rem); }
+p { margin: 0; max-width: 66ch; color: var(--ink-2); }
+.eyebrow { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+section { display: grid; gap: 14px; }
+figure { margin: 0; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+figcaption { font-size: .85rem; color: var(--ink-3); }
+svg { width: 100%; height: auto; display: block; font-family: var(--body); }
+.axis { stroke: var(--rule); stroke-width: 1; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.tick { fill: var(--ink-3); font-size: 12px; }
+.lbl { fill: var(--ink-2); font-size: 13px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; font-size: .92rem; color: var(--ink-2); }
+.controls label { display: flex; align-items: center; gap: 10px; }
+input[type=range] { accent-color: var(--fed); width: 180px; }
+button { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--fed); border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+button:hover { background: var(--fed-soft); }
+select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.stat { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: .95rem; color: var(--ink-2); }
+.stat b { color: var(--ink); font-family: var(--mono); font-weight: 400; }
+.word { font-family: var(--display); font-size: 2rem; line-height: 1; }
+.word.sick { color: var(--sick); } .word.ok { color: var(--ok); }
+.bar { height: 10px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--ok); }
+.bar.sick span { background: var(--sick); }
+.patient { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; font-size: .9rem; color: var(--ink-2); }
+.patient label { display: grid; gap: 2px; }
+.patient input[type=range] { width: 100%; }
+.patient .v { color: var(--ink); font-family: var(--mono); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: .8rem; background: var(--fed-soft); color: var(--fed); }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.step { border-top: 2px solid var(--fed); padding-top: 8px; font-size: .9rem; color: var(--ink-2); }
+.step b { display: block; color: var(--ink); font-family: var(--display); font-size: 1.05rem; margin-bottom: 2px; }
+.contrib { display: grid; grid-template-columns: 150px 1fr 70px; gap: 6px 10px; align-items: center; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.contrib .track { position: relative; height: 12px; background: var(--grid); border-radius: 3px; }
+.contrib .track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.contrib .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--ink-3); }
+code { font-family: var(--mono); font-size: .9em; background: var(--fed-soft); padding: 0 4px; border-radius: 3px; }
+a { color: var(--fed); }
+:focus-visible { outline: 2px solid var(--fed); outline-offset: 2px; }
+</style>
+
+<main>
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">hospital-fl · five hospitals, one logistic regression</span>
+    <h1>How the model got trained, and how it tells disease from no disease</h1>
+    <p>Every number on this page is read from the trained model card and the server log of the kept run (round 16 of 19). Drag the sliders: the figures redraw from the real 18 weights.</p>
+  </header>
+
+  <section>
+    <span class="eyebrow">1 · training</span>
+    <h2>Nineteen rounds of federated averaging</h2>
+    <p>Each round, every hospital trains the shared weights for one pass over its own rows, sends the weights back, and the server averages them by row count. The validation loss decides when to stop; the test loss only watches. Drag the round marker.</p>
+    <div class="steps">
+      <div class="step"><b>1 · broadcast</b>the server sends the 18 current weights to the five hospitals</div>
+      <div class="step"><b>2 · local epoch</b>each hospital runs Adam on its rows, batches of 16, lowering its own loss</div>
+      <div class="step"><b>3 · return</b>weights come back with the row count n<sub>k</sub>; no patient row moves</div>
+      <div class="step"><b>4 · average</b>w ← Σ (n<sub>k</sub>/n) w<sub>k</sub>; Cleveland and Tehran weigh 24.8 % each, Switzerland 10 %</div>
+    </div>
+    <figure>
+      <div class="controls">
+        <label>round <input id="round" type="range" min="1" max="19" value="16" aria-label="round"> <span class="num" id="roundV">16</span></label>
+        <span class="stat">validation loss <b id="valV"></b> · test loss <b id="testV"></b> · test accuracy <b id="accV"></b></span>
+      </div>
+      <svg id="lossRounds" viewBox="0 0 900 340" role="img" aria-label="validation and test loss per round"></svg>
+      <figcaption>Aggregated binary cross-entropy per round. Early stopping: no improvement of at least 0.001 for three rounds, kept the best round (16). Switches in <code>config.yaml</code>: <code>train.patience: 3</code>, <code>train.min_delta: 0.001</code>, ceiling 40.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <span class="eyebrow">2 · the loss</span>
+    <h2>What "wrong" costs: binary cross-entropy</h2>
+    <p>For one patient the model outputs a probability p. If the patient is sick the loss is −log p; if healthy, −log(1 − p). Confident mistakes are punished hardest, which is what pushes the weights. Slide p to read both costs.</p>
+    <figure>
+      <div class="controls">
+        <label>predicted p <input id="pSlider" type="range" min="0.01" max="0.99" step="0.01" value="0.83" aria-label="predicted probability"> <span class="num" id="pV">0.83</span></label>
+        <span class="stat">if sick <b id="lossSick"></b> · if healthy <b id="lossHealthy"></b></span>
+      </div>
+      <svg id="lossFn" viewBox="0 0 900 340" role="img" aria-label="cross-entropy loss as a function of the predicted probability"></svg>
+      <figcaption>L(p, y) = −[ y log p + (1 − y) log(1 − p) ]. Each hospital minimises the mean of this over its training rows; the gradient with respect to each weight is (p − y) · z<sub>j</sub>, so every mistake moves the weights in proportion to the input that caused it.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <span class="eyebrow">2b · the optimiser</span>
+    <h2>Adam: how each weight actually moves</h2>
+    <p>Plain gradient descent steps by the gradient of the current batch, which is noisy (16 patients) and badly scaled (some inputs matter ten times more than others). Adam keeps two running averages per weight, the mean gradient m and the mean squared gradient v, and steps by their ratio. The project uses learning rate 0.01, β<sub>1</sub> = 0.9, β<sub>2</sub> = 0.999.</p>
+    <div class="steps">
+      <div class="step"><b>g<sub>t</sub> = ∂L/∂w</b>gradient of the batch loss for this weight: (p − y) · z<sub>j</sub> averaged over the batch</div>
+      <div class="step"><b>m<sub>t</sub> = 0.9 m<sub>t−1</sub> + 0.1 g<sub>t</sub></b>momentum: a smoothed gradient, noise averages out</div>
+      <div class="step"><b>v<sub>t</sub> = 0.999 v<sub>t−1</sub> + 0.001 g<sub>t</sub><sup>2</sup></b>how big this weight's gradients usually are</div>
+      <div class="step"><b>w ← w − 0.01 · m̂<sub>t</sub> / (√v̂<sub>t</sub> + ε)</b>the step: direction from m, size normalised by √v, so every weight moves about 0.01 at most</div>
+    </div>
+    <figure>
+      <div class="controls">
+        <button id="adamPlay" type="button">Replay</button>
+        <label>batch noise <input id="adamNoise" type="range" min="0" max="2.5" step="0.1" value="1.2" aria-label="gradient noise"></label>
+        <span class="stat" id="adamText"></span>
+      </div>
+      <svg id="adam1d" viewBox="0 0 900 320" role="img" aria-label="one weight over 80 batches: noisy gradient, momentum, and the normalised Adam step"></svg>
+      <figcaption>One weight over 80 batches. Grey bars: the raw batch gradient g<sub>t</sub>, noisy. Blue: the bias-corrected momentum m̂<sub>t</sub>, smooth. Red: m̂<sub>t</sub> / √v̂<sub>t</sub>, the step in units of the learning rate; it stays near +1 while the gradient is large and consistent, however large the gradient is, and shrinks only once the gradient fades and flickers in sign. That bounded step is why one learning rate suits all 18 weights.</figcaption>
+    </figure>
+    <figure>
+      <svg id="adam2d" viewBox="0 0 900 360" role="img" aria-label="two weights on an elongated loss bowl: gradient descent versus Adam"></svg>
+      <figcaption>Two weights on a bowl that is 40× steeper in one direction, the same noisy gradients for both optimisers, same start. Plain gradient descent (grey) zigzags across the steep direction and crawls along the flat one; Adam (blue) normalises each direction and walks in. The same effect lets age (deviation 9 years) and a 0/1 flag share one learning rate.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <span class="eyebrow">3 · the decision</span>
+    <h2>The S-curve: from a weighted sum to a probability</h2>
+    <p>The model computes one number, the logit ẑ = Σ w<sub>j</sub> z<sub>j</sub> + b, over the 17 standardised inputs. The sigmoid turns it into a probability, and the hospital's prior shift Δ slides the patient along the curve before that. Set a patient and watch the dot move.</p>
+    <figure>
+      <div class="controls">
+        <label>hospital <select id="hospital" aria-label="hospital"></select></label>
+        <label><input id="noTest" type="checkbox"> exercise stress test not done (imputed)</label>
+      </div>
+      <div class="patient" id="patient"></div>
+      <svg id="sigmoid" viewBox="0 0 900 360" role="img" aria-label="sigmoid curve with the current patient"></svg>
+      <div class="two">
+        <div style="display:grid;gap:8px;align-content:start">
+          <div class="word" id="word">disease</div>
+          <div class="bar" id="bar"><span style="width:50%"></span></div>
+          <div class="stat">raw logit ẑ <b id="zhat"></b> · prior shift Δ <b id="shift"></b> · z = ẑ + Δ <b id="zfinal"></b> · p = σ(z) <b id="prob"></b></div>
+          <p style="font-size:.88rem">Decision at p ≥ 0.5, which is z ≥ 0: the dashed line. The grey dot is the same patient with no prior shift; the coloured dot is at the chosen hospital.</p>
+        </div>
+        <div>
+          <div class="eyebrow" style="margin-bottom:6px">what moved the logit · w<sub>j</sub> × z<sub>j</sub></div>
+          <div class="contrib" id="contrib"></div>
+        </div>
+      </div>
+      <figcaption>Weights from <code>reports/global_model.pt</code>, pooled mean and deviation from the model card, prior shift Δ = logit(π<sub>hospital</sub>) − logit(π<sub>pooled</sub>). The contributions plus the bias add up to ẑ exactly, because the model is linear before the sigmoid.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <span class="eyebrow">3b · the calculation, step by step</span>
+    <h2>Watch the sum decide between 1 and 0</h2>
+    <p>The same patient as above. Each input's standardised value is multiplied by its weight and added to a running sum; the dot walks along the S-curve as the sum grows. Then the hospital's shift is added, the sigmoid reads the probability, and the threshold stamps 1 or 0.</p>
+    <figure>
+      <div class="controls">
+        <button id="play" type="button">Replay</button>
+        <button id="stepBtn" type="button">Step</button>
+        <label>speed <input id="speed" type="range" min="0.3" max="3" step="0.1" value="1" aria-label="animation speed"></label>
+        <span class="stat" id="stepText"></span>
+      </div>
+      <svg id="walk" viewBox="0 0 900 640" role="img" aria-label="step by step calculation from inputs to decision"></svg>
+      <figcaption>The sum runs in the feature order of the model card; the result does not depend on the order. The dot's height is always σ(running sum), so nothing "decides" until the last step compares p with 0.5, which is the same as asking whether the sum is above zero.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <span class="eyebrow">4 · why no hidden layer</span>
+    <h2>Forty-two federations said the straight line is enough</h2>
+    <p>Logistic regression and four networks with hidden layers (8, 16, 32 and 16×16 units) were each trained three times in real federations. All five finished within one standard error of the same validation loss, so the one-standard-error rule keeps the simplest: 18 numbers a clinician can read, and contributions that are exact rather than approximate.</p>
+  </section>
+</main>
+
+<script>
+const D = {"features": ["age", "sex", "cp_1", "cp_2", "cp_3", "cp_4", "trestbps", "restecg_0", "restecg_1", "restecg_2", "thalach", "exang", "oldpeak", "thalach_missing", "trestbps_missing", "oldpeak_missing", "exang_missing"], "weights": [0.43, 0.345, -0.004, -0.656, -0.357, 0.235, 0.174, -0.045, 0.1, 0.053, -0.178, 0.296, 0.433, 0.227, -0.165, 0.167, 0.381], "bias": 0.211, "scaler_mean": [54.588, 0.732, 0.17, 0.21, 0.186, 0.434, 131.307, 0.595, 0.24, 0.164, 138.027, 0.314, 0.695, 0.296, 0.052, 0.298, 0.296], "scaler_scale": [9.84, 0.443, 0.376, 0.407, 0.389, 0.496, 17.631, 0.491, 0.427, 0.371, 21.424, 0.464, 1.002, 0.456, 0.222, 0.458, 0.456], "hospitals": ["cleveland", "hungarian", "switzerland", "va", "tehran"], "labels": {"cleveland": "Cleveland Clinic", "hungarian": "Budapest", "switzerland": "Zurich / Basel", "va": "Long Beach VA", "tehran": "Tehran"}, "prior": {"cleveland": 0.4585365853658537, "hungarian": 0.36180904522613067, "switzerland": 0.9397590361445783, "va": 0.7426470588235294, "tehran": 0.7170731707317073}, "global_prior": 0.5942028985507246, "fill": {"cleveland": {"age": 56.0, "sex": 1.0, "cp": 3.0, "trestbps": 130.0, "restecg": 0.0, "thalach": 152.0, "exang": 0.0, "oldpeak": 0.8}, "hungarian": {"age": 49.0, "sex": 1.0, "cp": 3.0, "trestbps": 130.0, "restecg": 0.0, "thalach": 140.0, "exang": 0.0, "oldpeak": 0.0}, "switzerland": {"age": 56.0, "sex": 1.0, "cp": 4.0, "trestbps": 127.5, "restecg": 0.0, "thalach": 122.0, "exang": 0.0, "oldpeak": 0.2}, "va": {"age": 60.0, "sex": 1.0, "cp": 4.0, "trestbps": 130.0, "restecg": 1.0, "thalach": 125.0, "exang": 1.0, "oldpeak": 1.5}, "tehran": {"age": 57.0, "sex": 1.0, "cp": 1.0, "trestbps": 130.0, "restecg": 0.0, "thalach": 140.0, "exang": 0.0, "oldpeak": 0.0}}, "rounds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "val_loss": [0.5917, 0.5444, 0.5162, 0.4999, 0.4895, 0.483, 0.4785, 0.4754, 0.4731, 0.4714, 0.4703, 0.4694, 0.4687, 0.4681, 0.4677, 0.4674, 0.4671, 0.4668, 0.4665], "test_loss": [0.5615, 0.5154, 0.4858, 0.4675, 0.4553, 0.4476, 0.4424, 0.4388, 0.4364, 0.4348, 0.4337, 0.4328, 0.4322, 0.4317, 0.4313, 0.4309, 0.4306, 0.4303, 0.4299], "test_acc": [0.6992, 0.7439, 0.7724, 0.7846, 0.7846, 0.7846, 0.8008, 0.7967, 0.8008, 0.8008, 0.7967, 0.7967, 0.7967, 0.8049, 0.8049, 0.8049, 0.8008, 0.8008, 0.8008], "best_round": 16};
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $ = (id) => document.getElementById(id);
+const fmt = (x, n = 3) => (x >= 0 ? "+" : "") + x.toFixed(n);
+const sig = (z) => 1 / (1 + Math.exp(-z));
+const logit = (p) => Math.log(p / (1 - p));
+const svgEl = (tag, attrs = {}, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; return e; };
+
+/* ---------- figure 1: loss per round ---------- */
+const F1 = { W: 900, H: 340, l: 60, r: 24, t: 20, b: 44 };
+function drawRounds(r) {
+  const s = $("lossRounds"); s.innerHTML = "";
+  const n = D.rounds.length, lo = 0.40, hi = 0.62;
+  const x = (i) => F1.l + (i / (n - 1)) * (F1.W - F1.l - F1.r);
+  const y = (v) => F1.t + (1 - (v - lo) / (hi - lo)) * (F1.H - F1.t - F1.b);
+  for (let v = 0.40; v <= 0.621; v += 0.05) { s.append(svgEl("line", { x1: F1.l, x2: F1.W - F1.r, y1: y(v), y2: y(v), class: "grid" })); s.append(svgEl("text", { x: F1.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, v.toFixed(2))); }
+  for (let i = 0; i < n; i += 2) s.append(svgEl("text", { x: x(i), y: F1.H - F1.b + 18, "text-anchor": "middle", class: "tick" }, D.rounds[i]));
+  s.append(svgEl("text", { x: (F1.l + F1.W - F1.r) / 2, y: F1.H - 6, "text-anchor": "middle", class: "lbl" }, "round"));
+  const path = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" ");
+  s.append(svgEl("path", { d: path(D.test_loss), fill: "none", stroke: css("--ink-3"), "stroke-width": 2 }));
+  s.append(svgEl("path", { d: path(D.val_loss), fill: "none", stroke: css("--fed"), "stroke-width": 2.5 }));
+  const kx = x(D.best_round - 1);
+  s.append(svgEl("line", { x1: kx, x2: kx, y1: F1.t, y2: F1.H - F1.b, stroke: css("--ink-3"), "stroke-dasharray": "4 4" }));
+  s.append(svgEl("text", { x: kx + 6, y: F1.t + 14, class: "lbl" }, "kept · round " + D.best_round));
+  const rx = x(r - 1);
+  s.append(svgEl("line", { x1: rx, x2: rx, y1: F1.t, y2: F1.H - F1.b, stroke: css("--ink"), "stroke-width": 1.5 }));
+  s.append(svgEl("circle", { cx: rx, cy: y(D.val_loss[r - 1]), r: 6, fill: css("--fed") }));
+  s.append(svgEl("circle", { cx: rx, cy: y(D.test_loss[r - 1]), r: 6, fill: css("--ink-3") }));
+  s.append(svgEl("text", { x: x(n - 1) - 4, y: y(D.val_loss[n - 1]) - 10, "text-anchor": "end", class: "lbl", fill: css("--fed") }, "validation"));
+  s.append(svgEl("text", { x: x(n - 1) - 4, y: y(D.test_loss[n - 1]) + 18, "text-anchor": "end", class: "lbl" }, "test"));
+  $("roundV").textContent = r; $("valV").textContent = D.val_loss[r - 1].toFixed(3); $("testV").textContent = D.test_loss[r - 1].toFixed(3); $("accV").textContent = (D.test_acc[r - 1] * 100).toFixed(1) + " %";
+}
+$("round").addEventListener("input", (e) => drawRounds(+e.target.value));
+
+/* ---------- figure 2: cross-entropy ---------- */
+const F2 = { W: 900, H: 340, l: 60, r: 24, t: 20, b: 44 };
+function drawLoss(p) {
+  const s = $("lossFn"); s.innerHTML = "";
+  const hiY = 4.7;
+  const x = (v) => F2.l + v * (F2.W - F2.l - F2.r);
+  const y = (v) => F2.t + (1 - Math.min(v, hiY) / hiY) * (F2.H - F2.t - F2.b);
+  for (let v = 0; v <= hiY; v += 1) { s.append(svgEl("line", { x1: F2.l, x2: F2.W - F2.r, y1: y(v), y2: y(v), class: "grid" })); s.append(svgEl("text", { x: F2.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, v)); }
+  for (let v = 0; v <= 1.001; v += 0.25) s.append(svgEl("text", { x: x(v), y: F2.H - F2.b + 18, "text-anchor": "middle", class: "tick" }, v.toFixed(2)));
+  s.append(svgEl("text", { x: (F2.l + F2.W - F2.r) / 2, y: F2.H - 6, "text-anchor": "middle", class: "lbl" }, "predicted probability p"));
+  s.append(svgEl("text", { x: F2.l - 44, y: F2.t - 6, class: "lbl" }, "loss"));
+  const curve = (f) => { let d = ""; for (let i = 1; i < 200; i++) { const q = i / 200; d += `${d ? "L" : "M"}${x(q)},${y(f(q))} `; } return d; };
+  s.append(svgEl("path", { d: curve((q) => -Math.log(q)), fill: "none", stroke: css("--sick"), "stroke-width": 2.5 }));
+  s.append(svgEl("path", { d: curve((q) => -Math.log(1 - q)), fill: "none", stroke: css("--ok"), "stroke-width": 2.5 }));
+  s.append(svgEl("text", { x: x(0.08), y: y(2.9), class: "lbl", fill: css("--sick") }, "patient is sick: −log p"));
+  s.append(svgEl("text", { x: x(0.62), y: y(2.9), class: "lbl", fill: css("--ok") }, "patient is healthy: −log(1 − p)"));
+  s.append(svgEl("line", { x1: x(p), x2: x(p), y1: F2.t, y2: F2.H - F2.b, stroke: css("--ink"), "stroke-width": 1.5 }));
+  s.append(svgEl("circle", { cx: x(p), cy: y(-Math.log(p)), r: 6, fill: css("--sick") }));
+  s.append(svgEl("circle", { cx: x(p), cy: y(-Math.log(1 - p)), r: 6, fill: css("--ok") }));
+  $("pV").textContent = p.toFixed(2); $("lossSick").textContent = (-Math.log(p)).toFixed(3); $("lossHealthy").textContent = (-Math.log(1 - p)).toFixed(3);
+}
+$("pSlider").addEventListener("input", (e) => drawLoss(+e.target.value));
+
+/* ---------- figure 3: sigmoid with a live patient ---------- */
+const RAW = [
+  ["age", "Age (years)", 28, 80, 1, 63], ["sex", "Sex (0 female · 1 male)", 0, 1, 1, 1], ["cp", "Chest pain type (1 typical · 2 atypical · 3 non-anginal · 4 asymptomatic)", 1, 4, 1, 4],
+  ["trestbps", "Resting blood pressure (mm Hg)", 90, 200, 1, 140], ["restecg", "Resting ECG (0 normal · 1 ST-T abnormality · 2 LV hypertrophy)", 0, 2, 1, 0],
+  ["thalach", "Maximum heart rate (bpm)", 70, 200, 1, 150], ["exang", "Exercise angina (0 no · 1 yes)", 0, 1, 1, 0], ["oldpeak", "ST depression (mm)", 0, 6, 0.1, 1.0],
+];
+const EXERCISE = ["thalach", "oldpeak", "exang"];
+const hostSel = $("hospital");
+D.hospitals.forEach((h, i) => hostSel.append(new Option(D.labels[h], h, i === 3, i === 3)));
+const pat = $("patient");
+for (const [k, label, lo, hi, step, def] of RAW) {
+  const w = document.createElement("label");
+  w.innerHTML = `<span>${label}</span><input type="range" id="in_${k}" min="${lo}" max="${hi}" step="${step}" value="${def}" aria-label="${label}"><span class="v" id="v_${k}">${def}</span>`;
+  pat.append(w);
+  w.querySelector("input").addEventListener("input", draw);
+}
+hostSel.addEventListener("change", draw); $("noTest").addEventListener("change", draw);
+
+function encode(hospital) {
+  const raw = {}; for (const [k] of RAW) raw[k] = +$("in_" + k).value;
+  const noTest = $("noTest").checked;
+  const fill = D.fill[hospital];
+  const flags = {};
+  for (const c of ["thalach", "trestbps", "oldpeak", "exang"]) flags[c] = noTest && EXERCISE.includes(c) ? 1 : 0;
+  for (const c of EXERCISE) if (noTest) raw[c] = fill[c];
+  const row = D.features.map((f) => {
+    if (f.endsWith("_missing")) return flags[f.replace("_missing", "")];
+    if (f.startsWith("cp_")) return raw.cp === +f.slice(3) ? 1 : 0;
+    if (f.startsWith("restecg_")) return raw.restecg === +f.slice(8) ? 1 : 0;
+    return raw[f];
+  });
+  return { raw, z: row.map((v, j) => (v - D.scaler_mean[j]) / D.scaler_scale[j]) };
+}
+
+const F3 = { W: 900, H: 360, l: 60, r: 24, t: 20, b: 44, lo: -6, hi: 6 };
+function draw() {
+  const hospital = hostSel.value;
+  if (anim.steps.length) settleWalk();
+  for (const [k] of RAW) $("v_" + k).textContent = $("in_" + k).value;
+  const { z } = encode(hospital);
+  const contrib = z.map((v, j) => v * D.weights[j]);
+  const zhat = contrib.reduce((a, b) => a + b, 0) + D.bias;
+  const shift = logit(D.prior[hospital]) - logit(D.global_prior);
+  const zf = zhat + shift, p = sig(zf);
+  const s = $("sigmoid"); s.innerHTML = "";
+  const x = (v) => F3.l + ((v - F3.lo) / (F3.hi - F3.lo)) * (F3.W - F3.l - F3.r);
+  const y = (v) => F3.t + (1 - v) * (F3.H - F3.t - F3.b);
+  for (let v = 0; v <= 1.001; v += 0.25) { s.append(svgEl("line", { x1: F3.l, x2: F3.W - F3.r, y1: y(v), y2: y(v), class: "grid" })); s.append(svgEl("text", { x: F3.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, v.toFixed(2))); }
+  for (let v = F3.lo; v <= F3.hi; v += 2) s.append(svgEl("text", { x: x(v), y: F3.H - F3.b + 18, "text-anchor": "middle", class: "tick" }, v));
+  s.append(svgEl("text", { x: (F3.l + F3.W - F3.r) / 2, y: F3.H - 6, "text-anchor": "middle", class: "lbl" }, "logit z = ẑ + Δ"));
+  s.append(svgEl("text", { x: F3.l - 44, y: F3.t - 6, class: "lbl" }, "p = σ(z)"));
+  let d = ""; for (let i = 0; i <= 240; i++) { const v = F3.lo + (i / 240) * (F3.hi - F3.lo); d += `${i ? "L" : "M"}${x(v)},${y(sig(v))} `; }
+  s.append(svgEl("path", { d, fill: "none", stroke: css("--fed"), "stroke-width": 2.5 }));
+  s.append(svgEl("line", { x1: x(0), x2: x(0), y1: F3.t, y2: F3.H - F3.b, stroke: css("--ink-3"), "stroke-dasharray": "4 4" }));
+  s.append(svgEl("line", { x1: F3.l, x2: F3.W - F3.r, y1: y(0.5), y2: y(0.5), stroke: css("--ink-3"), "stroke-dasharray": "4 4" }));
+  s.append(svgEl("text", { x: x(0) + 6, y: F3.t + 14, class: "lbl" }, "decision boundary · p = 0.5"));
+  s.append(svgEl("text", { x: x(F3.hi) - 6, y: y(0.97) + 4, "text-anchor": "end", class: "lbl", fill: css("--sick") }, "disease"));
+  s.append(svgEl("text", { x: x(F3.lo) + 6, y: y(0.03) - 6, class: "lbl", fill: css("--ok") }, "no disease"));
+  s.append(svgEl("line", { x1: x(zhat), x2: x(zf), y1: y(sig(zhat)), y2: y(p), stroke: css("--ink-3"), "stroke-width": 1.5 }));
+  s.append(svgEl("circle", { cx: x(zhat), cy: y(sig(zhat)), r: 6, fill: css("--ink-3") }));
+  s.append(svgEl("text", { x: x(zhat), y: y(sig(zhat)) + (zhat < 0 ? -12 : 22), "text-anchor": "middle", class: "lbl" }, "ẑ no shift"));
+  const col = p >= 0.5 ? css("--sick") : css("--ok");
+  s.append(svgEl("circle", { cx: x(zf), cy: y(p), r: 9, fill: col, stroke: css("--paper"), "stroke-width": 2 }));
+  s.append(svgEl("text", { x: x(zf), y: y(p) + (zf < 0 ? 26 : -14), "text-anchor": "middle", class: "lbl", fill: col }, D.labels[hospital] + " · " + (p * 100).toFixed(0) + " %"));
+  const sick = p >= 0.5;
+  const word = $("word"); word.textContent = sick ? "disease" : "no disease"; word.className = "word " + (sick ? "sick" : "ok");
+  const bar = $("bar"); bar.className = "bar" + (sick ? " sick" : ""); bar.firstElementChild.style.width = (p * 100).toFixed(1) + "%";
+  $("zhat").textContent = fmt(zhat); $("shift").textContent = fmt(shift, 2); $("zfinal").textContent = fmt(zf); $("prob").textContent = p.toFixed(3);
+  const c = $("contrib"); c.innerHTML = "";
+  const order = contrib.map((v, j) => [v, j]).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).slice(0, 8);
+  const maxc = Math.max(0.5, ...order.map(([v]) => Math.abs(v)));
+  for (const [v, j] of order) {
+    const row = document.createElement("div"); row.style.display = "contents";
+    const pct = (Math.abs(v) / maxc) * 50;
+    row.innerHTML = `<span style="font-family:var(--mono)">${D.features[j]}</span><div class="track"><div class="mid"></div><i style="${v >= 0 ? "left:50%" : "right:50%"};width:${pct}%;background:${v >= 0 ? "var(--sick)" : "var(--ok)"}"></i></div><span class="num">${fmt(v, 2)}</span>`;
+    c.append(row);
+  }
+  const b = document.createElement("div"); b.style.display = "contents";
+  b.innerHTML = `<span style="font-family:var(--mono);color:var(--ink-3)">bias b</span><div></div><span class="num">${fmt(D.bias, 2)}</span>`; c.append(b);
+}
+
+/* ---------- figure 3b: animated walk from inputs to the decision ---------- */
+const WALK = { W: 900, H: 640, listX: 16, listY: 64, rowH: 21, curveL: 520, curveR: 884, curveT: 70, curveB: 300, lo: -6, hi: 6 };
+const anim = { k: 0, frac: 1, playing: false, last: 0, steps: [] };
+
+function buildSteps() {
+  const hospital = hostSel.value;
+  const { z } = encode(hospital);
+  const steps = D.features.map((f, j) => ({ kind: "input", name: f, z: z[j], w: D.weights[j], add: z[j] * D.weights[j] }));
+  steps.push({ kind: "bias", name: "bias b", add: D.bias });
+  steps.push({ kind: "shift", name: "prior shift Δ · " + D.labels[hospital], add: logit(D.prior[hospital]) - logit(D.global_prior) });
+  steps.push({ kind: "read", name: "read the S-curve", add: 0 });
+  steps.push({ kind: "decide", name: "compare with 0.5", add: 0 });
+  let sum = 0; for (const s of steps) { s.before = sum; sum += s.add; s.after = sum; }
+  anim.steps = steps;
+}
+
+function drawWalk() {
+  const s = $("walk"); s.innerHTML = "";
+  const st = anim.steps, k = anim.k, frac = anim.frac;
+  const cur = st[Math.min(k, st.length - 1)];
+  const done = k >= st.length;
+  const sumNow = k === 0 ? 0 : (k >= st.length ? st[st.length - 1].after : st[k].before + st[k].add * frac);
+  const nInputs = D.features.length;
+  const mono = "ui-monospace, Consolas, monospace";
+  s.append(svgEl("text", { x: WALK.listX, y: WALK.listY - 24, class: "lbl" }, "input"));
+  s.append(svgEl("text", { x: WALK.listX + 178, y: WALK.listY - 24, class: "lbl", "text-anchor": "end" }, "z"));
+  s.append(svgEl("text", { x: WALK.listX + 243, y: WALK.listY - 24, class: "lbl", "text-anchor": "end" }, "w"));
+  s.append(svgEl("text", { x: WALK.listX + 328, y: WALK.listY - 24, class: "lbl", "text-anchor": "end" }, "z × w"));
+  s.append(svgEl("text", { x: WALK.listX + 440, y: WALK.listY - 24, class: "lbl", "text-anchor": "end" }, "running sum"));
+  for (let j = 0; j <= nInputs + 1; j++) {
+    const t = st[j]; const y = WALK.listY + j * WALK.rowH;
+    const state = j < k ? 1 : j === k ? frac : 0;
+    const col = j === k && !done ? css("--fed") : css("--ink");
+    const g = svgEl("g", { opacity: j <= k ? 1 : 0.28 });
+    g.append(svgEl("text", { x: WALK.listX, y, "font-size": 13, fill: col, "font-family": mono }, t.name));
+    if (t.kind === "input") {
+      g.append(svgEl("text", { x: WALK.listX + 178, y, "font-size": 13, fill: css("--ink-2"), "text-anchor": "end", "font-family": mono }, fmt(t.z, 2)));
+      g.append(svgEl("text", { x: WALK.listX + 243, y, "font-size": 13, fill: css("--ink-2"), "text-anchor": "end", "font-family": mono }, fmt(t.w, 2)));
+    }
+    const c = t.add >= 0 ? css("--sick") : css("--ok");
+    g.append(svgEl("text", { x: WALK.listX + 328, y, "font-size": 13, fill: c, "text-anchor": "end", "font-weight": 700, "font-family": mono }, fmt(t.add, 2)));
+    if (j <= k) g.append(svgEl("text", { x: WALK.listX + 440, y, "font-size": 13, fill: css("--ink"), "text-anchor": "end", "font-family": mono }, fmt(t.before + t.add * state, 2)));
+    s.append(g);
+  }
+  const x = (v) => WALK.curveL + ((v - WALK.lo) / (WALK.hi - WALK.lo)) * (WALK.curveR - WALK.curveL);
+  const y = (p) => WALK.curveT + (1 - p) * (WALK.curveB - WALK.curveT);
+  for (const p of [0, 0.5, 1]) { s.append(svgEl("line", { x1: WALK.curveL, x2: WALK.curveR, y1: y(p), y2: y(p), class: "grid" })); s.append(svgEl("text", { x: WALK.curveL - 8, y: y(p) + 4, "text-anchor": "end", class: "tick" }, p.toFixed(1))); }
+  for (let v = -6; v <= 6; v += 3) s.append(svgEl("text", { x: x(v), y: WALK.curveB + 16, "text-anchor": "middle", class: "tick" }, v));
+  s.append(svgEl("text", { x: (WALK.curveL + WALK.curveR) / 2, y: WALK.curveB + 34, "text-anchor": "middle", class: "lbl" }, "running sum (logit)"));
+  let d = ""; for (let i = 0; i <= 200; i++) { const v = WALK.lo + (i / 200) * (WALK.hi - WALK.lo); d += `${i ? "L" : "M"}${x(v)},${y(sig(v))} `; }
+  s.append(svgEl("path", { d, fill: "none", stroke: css("--fed"), "stroke-width": 2.5 }));
+  s.append(svgEl("line", { x1: x(0), x2: x(0), y1: WALK.curveT, y2: WALK.curveB, stroke: css("--ink-3"), "stroke-dasharray": "4 4" }));
+  s.append(svgEl("text", { x: x(0) + 5, y: WALK.curveT + 12, class: "lbl" }, "0 · p = 0.5"));
+  s.append(svgEl("text", { x: WALK.curveR, y: y(0.97) + 4, "text-anchor": "end", class: "lbl", fill: css("--sick") }, "1 · disease"));
+  s.append(svgEl("text", { x: WALK.curveL + 6, y: y(0.03) - 4, class: "lbl", fill: css("--ok") }, "0 · no disease"));
+  const pts = [0]; for (let j = 0; j < Math.min(k, nInputs + 2); j++) pts.push(st[j].after); pts.push(sumNow);
+  s.append(svgEl("path", { d: pts.map((v, i) => `${i ? "L" : "M"}${x(v)},${y(sig(v))}`).join(" "), fill: "none", stroke: css("--ink-3"), "stroke-width": 1.5, "stroke-dasharray": "2 3" }));
+  const p = sig(sumNow);
+  const decided = k >= st.length - 1;
+  const dotCol = !decided ? css("--fed") : p >= 0.5 ? css("--sick") : css("--ok");
+  if (k < nInputs + 2 && !done) {
+    const t = st[k]; const ay = WALK.curveB - 12;
+    s.append(svgEl("line", { x1: x(t.before), x2: x(t.before + t.add), y1: ay, y2: ay, stroke: t.add >= 0 ? css("--sick") : css("--ok"), "stroke-width": 4, "stroke-linecap": "round" }));
+  }
+  s.append(svgEl("line", { x1: x(sumNow), x2: x(sumNow), y1: y(p), y2: WALK.curveB, stroke: dotCol, "stroke-width": 1 }));
+  s.append(svgEl("circle", { cx: x(sumNow), cy: y(p), r: 9, fill: dotCol, stroke: css("--paper"), "stroke-width": 2 }));
+  if (k >= st.length - 2) {
+    s.append(svgEl("line", { x1: WALK.curveL, x2: x(sumNow), y1: y(p), y2: y(p), stroke: dotCol, "stroke-dasharray": "3 3" }));
+    s.append(svgEl("text", { x: WALK.curveL + 6, y: y(p) - 6, class: "lbl", fill: dotCol }, "p = " + p.toFixed(3)));
+  }
+  const sy = 560;
+  const zhatTxt = "ẑ = Σ z×w + b = " + fmt(st[nInputs].after, 3);
+  const zTxt = k > nInputs + 1 || done ? "   ·   z = ẑ + Δ = " + fmt(st[nInputs + 1].after, 3) : "";
+  s.append(svgEl("text", { x: WALK.curveL, y: sy - 46, class: "lbl" }, zhatTxt + zTxt));
+  if (decided) {
+    const sick = p >= 0.5;
+    const g = svgEl("g", { opacity: done ? 1 : frac });
+    g.append(svgEl("rect", { x: WALK.curveL, y: sy - 30, width: 384, height: 72, rx: 10, fill: sick ? css("--sick-soft") : css("--ok-soft") }));
+    g.append(svgEl("text", { x: WALK.curveL + 16, y: sy + 2, "font-size": 30, "font-family": "Literata, Georgia, serif", "font-weight": 600, fill: sick ? css("--sick") : css("--ok") }, sick ? "1 · disease" : "0 · no disease"));
+    g.append(svgEl("text", { x: WALK.curveL + 16, y: sy + 28, "font-size": 13, fill: css("--ink-2") }, "p = " + p.toFixed(3) + (sick ? " ≥ " : " < ") + "0.5   ⇔   sum " + fmt(sumNow, 2) + (sick ? " ≥ " : " < ") + "0"));
+    s.append(g);
+  }
+  const detail = cur.kind === "input" ? " · " + fmt(cur.z, 2) + " × " + fmt(cur.w, 2) + " = " + fmt(cur.add, 2) : cur.kind === "bias" || cur.kind === "shift" ? " · " + fmt(cur.add, 2) : "";
+  $("stepText").textContent = done ? "done · change a slider above and press Replay" : "step " + (k + 1) + " of " + st.length + ": " + cur.name + detail;
+}
+
+function tick(now) {
+  if (!anim.playing) return;
+  const dt = (now - anim.last) / 1000; anim.last = now;
+  const perStep = 0.75 / +$("speed").value;
+  anim.frac = Math.min(1, anim.frac + dt / perStep);
+  if (anim.frac >= 1) { anim.k += 1; anim.frac = 0; }
+  if (anim.k >= anim.steps.length) { anim.k = anim.steps.length; anim.frac = 1; anim.playing = false; }
+  drawWalk();
+  if (anim.playing) requestAnimationFrame(tick);
+}
+function replay() {
+  buildSteps(); anim.playing = !reduced; anim.last = performance.now();
+  anim.k = reduced ? anim.steps.length : 0; anim.frac = reduced ? 1 : 0;
+  drawWalk(); if (anim.playing) requestAnimationFrame(tick);
+}
+function stepOnce() { anim.playing = false; anim.k = anim.k >= anim.steps.length ? 0 : anim.k + 1; anim.frac = 1; drawWalk(); }
+function settleWalk() { buildSteps(); anim.playing = false; anim.k = anim.steps.length; anim.frac = 1; drawWalk(); }
+$("play").addEventListener("click", replay);
+$("stepBtn").addEventListener("click", stepOnce);
+
+/* ---------- figure 2b: Adam ---------- */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
+const ADAM = { b1: 0.9, b2: 0.999, eps: 1e-8, T: 80, lr: 0.01 };
+const adamAnim = { t: 0, playing: false, last: 0, sim: null };
+
+function simulate1d(noise) {
+  const r = rng(7); let m = 0, v = 0; const rows = [];
+  for (let t = 1; t <= ADAM.T; t++) {
+    const g = 3.0 * Math.exp(-t / 35) + noise * gauss(r);
+    m = ADAM.b1 * m + (1 - ADAM.b1) * g; v = ADAM.b2 * v + (1 - ADAM.b2) * g * g;
+    const mh = m / (1 - ADAM.b1 ** t), vh = v / (1 - ADAM.b2 ** t);
+    rows.push({ t, g, mh, step: mh / (Math.sqrt(vh) + ADAM.eps) });
+  }
+  return rows;
+}
+function simulate2d(noise) {
+  const r = rng(11); const grads = [];
+  const T = 60, start = [-2.6, 0.9];
+  for (let t = 0; t < T; t++) grads.push([gauss(r), gauss(r)]);
+  const grad = (w, t) => [w[0] + noise * grads[t][0], 40 * w[1] + noise * grads[t][1]];
+  const sgd = [start.slice()], adam = [start.slice()];
+  let w = start.slice(); for (let t = 0; t < T; t++) { const g = grad(w, t); w = [w[0] - 0.045 * g[0], w[1] - 0.045 * g[1]]; sgd.push(w); }
+  w = start.slice(); let m = [0, 0], v = [0, 0];
+  for (let t = 1; t <= T; t++) {
+    const g = grad(w, t - 1);
+    m = m.map((mi, i) => ADAM.b1 * mi + (1 - ADAM.b1) * g[i]); v = v.map((vi, i) => ADAM.b2 * vi + (1 - ADAM.b2) * g[i] * g[i]);
+    w = w.map((wi, i) => wi - 0.05 * (m[i] / (1 - ADAM.b1 ** t)) / (Math.sqrt(v[i] / (1 - ADAM.b2 ** t)) + ADAM.eps));
+    adam.push(w);
+  }
+  return { sgd, adam, T };
+}
+
+const A1 = { W: 900, H: 320, l: 60, r: 24, t: 20, b: 44, lo: -3.5, hi: 4.2 };
+function drawAdam1d(upto) {
+  const s = $("adam1d"); s.innerHTML = "";
+  const rows = adamAnim.sim.rows;
+  const x = (t) => A1.l + ((t - 1) / (ADAM.T - 1)) * (A1.W - A1.l - A1.r);
+  const y = (v) => A1.t + (1 - (v - A1.lo) / (A1.hi - A1.lo)) * (A1.H - A1.t - A1.b);
+  for (let v = -3; v <= 4; v += 1) { s.append(svgEl("line", { x1: A1.l, x2: A1.W - A1.r, y1: y(v), y2: y(v), class: v === 0 ? "axis" : "grid" })); s.append(svgEl("text", { x: A1.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, v)); }
+  for (let t = 10; t <= ADAM.T; t += 10) s.append(svgEl("text", { x: x(t), y: A1.H - A1.b + 18, "text-anchor": "middle", class: "tick" }, t));
+  s.append(svgEl("text", { x: (A1.l + A1.W - A1.r) / 2, y: A1.H - 6, "text-anchor": "middle", class: "lbl" }, "batch t"));
+  const bw = (x(2) - x(1)) * 0.6;
+  for (const row of rows.slice(0, upto)) s.append(svgEl("rect", { x: x(row.t) - bw / 2, y: Math.min(y(0), y(row.g)), width: bw, height: Math.abs(y(row.g) - y(0)), fill: css("--ink-3"), opacity: 0.55 }));
+  const line = (key, color, width) => { const pts = rows.slice(0, upto); if (pts.length) s.append(svgEl("path", { d: pts.map((p, i) => `${i ? "L" : "M"}${x(p.t)},${y(p[key])}`).join(" "), fill: "none", stroke: color, "stroke-width": width })); };
+  line("mh", css("--fed"), 2.5); line("step", css("--sick"), 2.5);
+  s.append(svgEl("text", { x: A1.W - A1.r, y: A1.t + 12, "text-anchor": "end", class: "lbl" }, "grey bars: batch gradient g"));
+  s.append(svgEl("text", { x: A1.W - A1.r, y: A1.t + 30, "text-anchor": "end", class: "lbl", fill: css("--fed") }, "blue: momentum m̂"));
+  s.append(svgEl("text", { x: A1.W - A1.r, y: A1.t + 48, "text-anchor": "end", class: "lbl", fill: css("--sick") }, "red: step m̂ / √v̂ (× 0.01 = the weight change)"));
+  const cur = rows[Math.max(0, upto - 1)];
+  $("adamText").textContent = upto === 0 ? "" : `batch ${cur.t}: g = ${fmt(cur.g, 2)}, m̂ = ${fmt(cur.mh, 2)}, step = ${fmt(cur.step, 2)} × 0.01 = ${fmt(cur.step * ADAM.lr, 4)}`;
+}
+const A2 = { W: 900, H: 360, l: 60, r: 24, t: 16, b: 40, x0: -3, x1: 3, y0: -1.4, y1: 1.4 };
+function drawAdam2d(upto) {
+  const s = $("adam2d"); s.innerHTML = "";
+  const { sgd, adam, T } = adamAnim.sim;
+  const x = (v) => A2.l + ((v - A2.x0) / (A2.x1 - A2.x0)) * (A2.W - A2.l - A2.r);
+  const y = (v) => A2.t + (1 - (v - A2.y0) / (A2.y1 - A2.y0)) * (A2.H - A2.t - A2.b);
+  for (const c of [0.125, 0.5, 1.125, 2, 3.125, 4.5]) s.append(svgEl("ellipse", { cx: x(0), cy: y(0), rx: x(Math.sqrt(2 * c)) - x(0), ry: y(0) - y(Math.sqrt(2 * c / 40)), fill: "none", stroke: css("--grid"), "stroke-width": 1.2 }));
+  s.append(svgEl("text", { x: x(0) + 6, y: y(0) - 6, class: "tick" }, "minimum"));
+  s.append(svgEl("circle", { cx: x(0), cy: y(0), r: 3, fill: css("--ink-3") }));
+  s.append(svgEl("text", { x: A2.l, y: A2.H - 8, class: "lbl" }, "w₁ (flat direction, gradient = w₁)"));
+  s.append(svgEl("text", { x: A2.l - 50, y: A2.t + 12, class: "lbl" }, "w₂ (steep, gradient = 40 w₂)"));
+  const n = Math.min(upto, T) + 1;
+  const path = (pts, color, width, dash) => s.append(svgEl("path", { d: pts.slice(0, n).map((p, i) => `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`).join(" "), fill: "none", stroke: color, "stroke-width": width, "stroke-dasharray": dash || "none", "stroke-linejoin": "round" }));
+  path(sgd, css("--ink-3"), 1.5); path(adam, css("--fed"), 2.5);
+  const last = (pts) => pts[Math.min(n - 1, pts.length - 1)];
+  s.append(svgEl("circle", { cx: x(last(sgd)[0]), cy: y(last(sgd)[1]), r: 6, fill: css("--ink-3") }));
+  s.append(svgEl("circle", { cx: x(last(adam)[0]), cy: y(last(adam)[1]), r: 7, fill: css("--fed"), stroke: css("--paper"), "stroke-width": 2 }));
+  s.append(svgEl("text", { x: A2.W - A2.r, y: A2.t + 12, "text-anchor": "end", class: "lbl" }, "grey: gradient descent, lr 0.045"));
+  s.append(svgEl("text", { x: A2.W - A2.r, y: A2.t + 30, "text-anchor": "end", class: "lbl", fill: css("--fed") }, "blue: Adam, lr 0.05"));
+  s.append(svgEl("text", { x: A2.W - A2.r, y: A2.t + 48, "text-anchor": "end", class: "lbl" }, `step ${Math.min(upto, T)} of ${T}`));
+}
+function adamBuild() { const noise = +$("adamNoise").value; adamAnim.sim = { rows: simulate1d(noise), ...simulate2d(noise) }; }
+function adamDraw() { drawAdam1d(Math.min(adamAnim.t, ADAM.T)); drawAdam2d(adamAnim.t); }
+function adamTick(now) {
+  if (!adamAnim.playing) return;
+  const dt = (now - adamAnim.last) / 1000; adamAnim.last = now;
+  adamAnim.t = Math.min(ADAM.T, adamAnim.t + dt * 22);
+  adamDraw();
+  if (adamAnim.t >= ADAM.T) adamAnim.playing = false; else requestAnimationFrame(adamTick);
+}
+function adamReplay() { adamBuild(); adamAnim.t = reduced ? ADAM.T : 0; adamAnim.playing = !reduced; adamAnim.last = performance.now(); adamDraw(); if (adamAnim.playing) requestAnimationFrame(adamTick); }
+function adamSettle() { adamBuild(); adamAnim.playing = false; adamAnim.t = ADAM.T; adamDraw(); }
+$("adamPlay").addEventListener("click", adamReplay);
+$("adamNoise").addEventListener("input", adamSettle);
+
+drawRounds(16); drawLoss(0.83); draw(); settleWalk(); adamSettle();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { drawRounds(+$("round").value); drawLoss(+$("pSlider").value); draw(); adamDraw(); });
+</script>

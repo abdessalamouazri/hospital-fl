@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+ui = ["streamlit>=1.40"]   # scripts/app.py, the interface to test the finished model
 
 [tool.hatch.build.targets.wheel]
 packages = ["hospital_fl"]

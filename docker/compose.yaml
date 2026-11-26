@@ -1,4 +1,4 @@
-# Server + four hospital clients. Each hospital mounts ONLY its own file.
+# Server + five hospital clients. Each hospital mounts ONLY its own file.
 # Start:  docker compose -f docker/compose.yaml up --build -d
 # Train:  flwr run . docker --stream
 x-hospital: &hospital
@@ -45,4 +45,12 @@ services:
              --node-config "hospital='va'"
     volumes:
       - ../data/raw/va.data:/app/data/raw/va.data:ro
+      - ../reports:/app/reports
+
+  tehran:
+    <<: *hospital
+    command: flower-supernode --insecure --superlink superlink:9093
+             --node-config "hospital='tehran'"
+    volumes:
+      - ../data/raw/tehran.data:/app/data/raw/tehran.data:ro
       - ../reports:/app/reports

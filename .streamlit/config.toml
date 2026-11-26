@@ -1,0 +1,13 @@
+# Streamlit theme for the two interfaces (scripts/ui.py). Colours mirror hospital_fl/ui/theme.py.
+[theme]
+base = "light"
+primaryColor = "#3b5b8c"
+backgroundColor = "#eef1f4"
+secondaryBackgroundColor = "#f8f9fb"
+textColor = "#1c2430"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

@@ -1,0 +1,70 @@
+[
+ {
+  "id": "title3",
+  "text": "Five hospitals, one model. This video explains the whole project end to end: what problem it solves, how the data pipeline works, what goes into the model and what comes out, how training happens without any patient record leaving a hospital, what the results are, and how a nurse or a doctor uses the client interface, by hand or with a Q R code."
+ },
+ {
+  "id": "problem3",
+  "text": "Here is the problem. Five hospitals each hold a few hundred patient records with a diagnosis of coronary artery disease. Cleveland, Budapest, Zurich with Basel, and the Veterans hospital in Long Beach come from the U C I Heart Disease dataset. The fifth, Shaheed Rajaei hospital in Tehran, uses a completely different record format and never ran an exercise stress test. The populations differ enormously: thirty six percent of patients are sick in Budapest, ninety four percent in Switzerland. And none of these hospitals may share patient rows. So we cannot pool the data. Instead, the model travels to the data."
+ },
+ {
+  "id": "pipeline",
+  "text": "This is the pipeline, left to right. Each hospital starts from its own raw file. It cleans it with the same audited steps: drop the five columns that are mostly missing, treat a blood pressure of zero as a gap, binarise the diagnosis. It splits its rows into training, validation and test, stratified by diagnosis. It fills gaps with its own training medians and encodes categories. Then the federation starts: one query round where only sums leave, and up to forty rounds of federated averaging. The server writes the final weights and a model card. The interfaces read that card. Every box here writes a report, so every number in this video can be traced to a file."
+ },
+ {
+  "id": "features",
+  "text": "These are the eight raw inputs, and why a cardiologist would ask for each. Age, because arteries narrow with time. Sex, because men in this cohort fall ill earlier. Chest pain type, the first question in any consultation, and the strongest single signal: asymptomatic patients are sick four times out of five. Resting blood pressure. The resting E C G. Then three values from the exercise stress test: the maximum heart rate reached, whether angina appeared under effort, and the S T depression after exercise. Five other columns were dropped, not because they are useless, but because they are missing almost everywhere outside Cleveland."
+ },
+ {
+  "id": "encoding",
+  "text": "The model does not see those eight numbers directly. It sees seventeen inputs. Chest pain type becomes four zero one inputs, one per category, because type four is not twice type two. Resting E C G becomes three. And four inputs are flags that say a value was imputed: heart rate, blood pressure, S T depression and exercise angina. A Tehran patient has the last three flags set to one for every row, because the stress test was never done there. The filled value is a constant, so the model learns that the absence of the test is itself information, and the flag carries that weight. The output is one number: the probability of coronary artery disease, and a decision at a threshold of one half."
+ },
+ {
+  "id": "standardise",
+  "text": "Before the inputs reach the model they are standardised: subtract the mean, divide by the standard deviation. The point is which mean and which standard deviation. If each hospital used its own, a heart rate of one hundred fifty would look average in Cleveland and exceptional in Long Beach, and the shared model would receive four different numbers for the same patient. So the server runs one query round first. Each hospital sends the sum of each column, the sum of its squares, its row count and its number of sick patients. From those sums the server computes one pooled mean and one pooled deviation and broadcasts them. No patient row leaves, and every hospital standardises the same way."
+ },
+ {
+  "id": "model3",
+  "text": "The model is logistic regression on the seventeen standardised inputs. Eighteen weights in total. Why not a neural network? We tried. Forty two real federations, three random seeds each, compared a linear model against hidden layers of eight, sixteen, thirty two and two times sixteen units. All of them landed within one standard error of the same validation loss, so the one standard error rule picks the simplest. The weights it learned are readable: age, S T depression and male sex push towards disease; atypical chest pain pulls strongly away; and the flag that says the exercise test was missing adds plus zero point three eight, which is the Tehran effect."
+ },
+ {
+  "id": "loss",
+  "text": "To train, we measure how wrong a probability is with binary cross entropy. For a sick patient the loss is minus the log of the predicted probability: zero if the model said one, infinite if it said zero. For a healthy patient it is the mirror image. The curve is steep near the wrong answer, which is what makes confident mistakes expensive. Each hospital minimises the mean of this loss over its own training rows, one pass per round, in batches of sixteen."
+ },
+ {
+  "id": "adam",
+  "text": "The optimiser is Adam, learning rate zero point zero one. Every batch gives a noisy gradient, the grey line. Adam keeps a running average of the gradient and of its square, and divides one by the root of the other. Steep, consistent directions get smaller steps, flat and noisy ones get larger steps. One local epoch per round is deliberate: more local steps let each hospital drift towards its own optimum before the average, and the average then fits nobody."
+ },
+ {
+  "id": "fedavg",
+  "text": "After the local epoch, every hospital returns its weights and its number of training rows. The server computes the weighted average: each hospital counts in proportion to its rows. Cleveland and Tehran have two hundred five each, Budapest one hundred ninety nine, Long Beach one hundred thirty six, Switzerland eighty three, so Switzerland holds ten percent of every update. This weighted mean becomes the new global model, and the next round begins. The only things that have crossed the hospital boundary are eighteen numbers per round and a count."
+ },
+ {
+  "id": "labelshift",
+  "text": "One more correction, at prediction time. The shared model learned a global rate of disease of fifty nine percent. But a patient walking into Switzerland, where ninety four percent are sick, deserves a higher prior than one walking into Budapest at thirty six. Bayes' rule says exactly how much: add the log odds of the hospital's rate and subtract the log odds of the global rate. In Long Beach that is plus zero point six eight on the logit; in Budapest minus zero point nine five. The shared weights stay shared; only this one additive shift is local. It is what lets one model serve five very different populations."
+ },
+ {
+  "id": "training3",
+  "text": "Here is the real run. Nineteen rounds. The blue line is the aggregated validation loss, the one that decides when to stop; the grey line is the test loss, which nobody looks at during training. The rule: stop when validation has not improved by at least one thousandth for three rounds, and keep the best round. That happened at round nineteen, and round sixteen was kept. The pooled scaler, the prior correction and the early stopping are all switches in the configuration file, and the ledger on the right lists what left each hospital at every step: sums, weights, metrics. Never a row."
+ },
+ {
+  "id": "results3",
+  "text": "The results on held out test patients, two hundred forty six of them. Pooled accuracy eighty point five percent against a majority baseline of fifty nine, area under the curve zero point eight seven. Every hospital is at or above its own baseline. Tehran, the hospital with the foreign format and no stress test, reaches seventy eight point seven against seventy point five. The price of that fifth site: on the four original hospitals the same pipeline without Tehran scores eighty three point eight, with Tehran eighty one point one, and Budapest loses most of it. The price of privacy: a model trained centrally on all the pooled rows reaches eighty five point four. Four points, for never moving a patient record."
+ },
+ {
+  "id": "client1",
+  "text": "Now, how to use it. The client page is built for the point of care, phone first. At the top, the scanner. A nurse points the camera at the Q R code printed on the patient's intake sheet, or uploads a photo of it, and the eight values fill themselves in. Below, the hospital the patient walked into, which selects the prior correction. Then the form, in clinical words rather than codes: age, chest pain type as a list, resting E C G as a list, and so on. If the exercise stress test was not done, one checkbox leaves those three values out, and the model imputes them exactly as it did for Tehran during training. Every field can be corrected by hand after a scan."
+ },
+ {
+  "id": "client2",
+  "text": "The result reads top down. First the word, disease or no disease, and a bar with the probability. For our example, a sixty three year old man in Long Beach, asymptomatic, blood pressure one forty, heart rate one fifty, one millimetre of S T depression: eighty three percent. Under it, the prior shift that was applied, plus zero point six eight. Then what moved the number: each input's standardised value times its weight, sorted. Then the same patient at every hospital, so the clinician sees that the inputs are scored identically and only the prior differs. One tap down, every number: the encoded inputs, the pooled mean and deviation, the z scores, and the equation. And a last section prints the Q R code for the intake sheet. It encodes a link with the values only, no name, no identifier."
+ },
+ {
+  "id": "monitor3",
+  "text": "The second interface is for the team running the federation. The monitor reads the report files while a run is going and refreshes every five seconds. On the left, where the run is, why it stopped, which round was kept, and what left the hospitals in the query round. On the right, one test loss curve per hospital on the same scale, so the hospital that drags the average shows up as a shape; the worst one is drawn in red and named. Below, the server's curves, the round table, each hospital's data audit, and the ledger: every event of the run, in order, with one sentence saying what crossed the boundary."
+ },
+ {
+  "id": "closing3",
+  "text": "To run it yourself: fetch the data, run the federation in simulation or in six Docker containers, then start the interfaces. Everything lives in one configuration file and every run writes its own reports. What to take away. Data stays home. Every choice is justified by a number: the dropped columns by missing rates, the model by forty two experiments, the number of rounds by early stopping. And every prediction can be opened up down to the last z score. What comes next: calibration and decision thresholds per hospital, and secure aggregation so the server never sees one hospital's weights, only the sum."
+ }
+]

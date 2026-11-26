@@ -1,8 +1,16 @@
-"""Flower ClientApp: one hospital trains and evaluates on its own data."""
-from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
+"""Flower ClientApp: one hospital answers three kinds of message.
+
+query    -> sums of its training features and labels (no rows), once per run,
+            plus its own scaler and imputation values
+train    -> local epochs on standardised data (real + any synthetic rows), returns weights + n
+evaluate -> loss/accuracy on its own validation and test rows, with the
+            configured prior shift (val drives early stopping on the server)
+"""
+from flwr.app import ArrayRecord, ConfigRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
 from hospital_fl import settings
+from hospital_fl.fl import scaling
 from hospital_fl.fl.hospital import Hospital, from_context
 from hospital_fl.model import trainer
 from hospital_fl.model.mlp import build_model
@@ -16,29 +24,45 @@ def _model_from(msg: Message, hospital: Hospital):
     return model
 
 
-def _reply(msg: Message, arrays: ArrayRecord | None, metrics: dict) -> Message:
-    content = RecordDict({"metrics": MetricRecord(metrics)})
-    content.update({"arrays": arrays} if arrays is not None else {})
-    return Message(content, reply_to=msg)
+def _reply(msg: Message, **records) -> Message:
+    return Message(RecordDict(records), reply_to=msg)
+
+
+@app.query()
+def moments(msg: Message, context: Context) -> Message:
+    hospital, cfg = from_context(context), settings.load()
+    stats = {**hospital.split.moments(), "local_mean": hospital.split.scaler_mean,
+             "local_scale": hospital.split.scaler_scale,
+             "fill": [float(hospital.split.fill[c]) for c in settings.raw_features(cfg)],
+             "synthetic_rows": len(hospital.split.y_synth)}
+    hospital.bus.publish("moments_shared", hospital=hospital.name,
+                         n=stats["n"], positives=stats["positives"])
+    return _reply(msg, moments=MetricRecord(stats), meta=ConfigRecord({"hospital": hospital.name}))
 
 
 @app.train()
 def train(msg: Message, context: Context) -> Message:
-    hospital = from_context(context)
+    hospital, cfg, shared = from_context(context), settings.load(), msg.content["config"]
     model = _model_from(msg, hospital)
-    rnd = int(msg.content["config"]["server-round"])
-    loss = trainer.train(model, hospital.split.x_train, hospital.split.y_train, settings.load())
-    metrics = {"train_loss": loss, "num-examples": len(hospital.split.y_train)}
-    hospital.bus.publish("local_train", hospital=hospital.name, round=rnd, **metrics)
-    return _reply(msg, ArrayRecord(model.state_dict()), metrics)
+    x_train, _, _ = scaling.arrays(hospital, shared, cfg)
+    loss = trainer.train(model, x_train, hospital.split.y_fit, cfg)
+    metrics = {"train_loss": loss, "num-examples": len(hospital.split.y_train),  # FedAvg weight: real rows only
+               "synthetic_rows": len(hospital.split.y_synth)}
+    hospital.bus.publish("local_train", hospital=hospital.name,
+                         round=int(shared["server-round"]), **metrics)
+    return _reply(msg, arrays=ArrayRecord(model.state_dict()), metrics=MetricRecord(metrics))
 
 
 @app.evaluate()
 def evaluate(msg: Message, context: Context) -> Message:
-    hospital = from_context(context)
+    hospital, cfg, shared = from_context(context), settings.load(), msg.content["config"]
     model = _model_from(msg, hospital)
-    rnd = int(msg.content["config"]["server-round"])
-    scores = trainer.evaluate(model, hospital.split.x_test, hospital.split.y_test)
-    metrics = {**scores, "num-examples": len(hospital.split.y_test)}
-    hospital.bus.publish("local_evaluate", hospital=hospital.name, round=rnd, **metrics)
-    return _reply(msg, None, metrics)
+    _, x_val, x_test = scaling.arrays(hospital, shared, cfg)
+    shift = scaling.prior_shift(hospital, shared, cfg)
+    val = trainer.evaluate(model, x_val, hospital.split.y_val, shift)
+    test = trainer.evaluate(model, x_test, hospital.split.y_test, shift)
+    metrics = {**test, "val_loss": val["loss"], "val_accuracy": val["accuracy"],
+               "num-examples": len(hospital.split.y_test)}
+    hospital.bus.publish("local_evaluate", hospital=hospital.name,
+                         round=int(shared["server-round"]), prior_shift=shift, **metrics)
+    return _reply(msg, metrics=MetricRecord(metrics))

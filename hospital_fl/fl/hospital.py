@@ -2,6 +2,7 @@
 
 A Hospital owns its own data (never leaves the process), its audit trail and
 its event bus. Built once per process and cached by (name, run_id).
+Synthetic rows (config.yaml -> augment) are appended to the train rows here.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -9,6 +10,7 @@ from functools import lru_cache
 import numpy as np
 
 from hospital_fl import settings
+from hospital_fl.augment import store
 from hospital_fl.data.cleaner import clean
 from hospital_fl.data.loader import load_hospital
 from hospital_fl.data.splitter import Split, split
@@ -39,7 +41,7 @@ def build_hospital(name: str, run_id: int = 0) -> Hospital:
     cfg = settings.load()
     bus = make_bus(f"hospital_{name}", run_id)
     frame, audit = clean(load_hospital(name, cfg), cfg)
-    data = split(frame, cfg)
+    data = store.extend(split(frame, cfg), name, cfg)
     bus.publish("data_prepared", hospital=name, features=settings.features(cfg),
                 cleaning=audit, split=data.summary())
     return Hospital(name, data, audit, bus)

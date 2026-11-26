@@ -3,22 +3,103 @@ seed: 42
 
 data:
   raw_dir: data/raw
-  hospitals: [cleveland, hungarian, switzerland, va]
+  hospitals: [cleveland, hungarian, switzerland, va, tehran]
   columns: [age, sex, cp, trestbps, chol, fbs, restecg, thalach, exang,
             oldpeak, slope, ca, thal, num]
   target: num                 # 0 = no disease, 1-4 = disease severity
   missing_marker: "?"
+  zero_is_missing: [chol, trestbps]   # a 0 here is a recording gap, not a measurement
   # Dropped because >50% missing at one or more hospitals (see reports/data_profile.md)
   drop_columns: [ca, thal, slope, chol, fbs]
+  # Categorical columns encoded one-hot (one 0/1 input per listed value)
+  one_hot:
+    cp: [1, 2, 3, 4]          # typical angina, atypical, non-anginal, asymptomatic
+    restecg: [0, 1, 2]        # normal, ST-T abnormality, LV hypertrophy
+  # Extra 0/1 input per column: 1 when that value was imputed for the patient.
+  # thalach / oldpeak / exang come from the exercise test, which Tehran never recorded.
+  missing_indicators: [thalach, trestbps, oldpeak, exang]
   test_fraction: 0.2          # per-hospital hold-out, stratified by target
+  val_fraction: 0.15          # of the remaining rows; early stopping and model selection
+
+impute:
+  # median = fill gaps with the hospital's own training medians (fitted on train rows only)
+  # drop   = discard any row with a gap (the Phase 1-5 behaviour; set missing_indicators: [])
+  strategy: median
+  # Used only when a hospital has NO observed value for the column (no median exists).
+  # The matching <col>_missing input is then 1 for every patient of that hospital, so a
+  # linear model absorbs the constant exactly; for an MLP it is a typical-patient value.
+  fallback: {thalach: 140, oldpeak: 0.0, exang: 0}
+
+# AI data augmentation (Phase 8d). Off by default: the served model is trained on real patients.
+# scripts/augment_data.py fits one small conditional VAE per hospital on that hospital's real
+# TRAINING rows and freezes `ratio` synthetic rows per real row to <dir>/<hospital>.csv (+ .json audit).
+# When enabled, those rows join the gradient steps only: scaler moments, prior, FedAvg weight,
+# validation and test stay real. data/raw is never modified.
+augment:
+  enabled: false
+  dir: data/synthetic
+  method: cvae
+  ratio: 1.0                  # synthetic rows per real training row
+  cvae: {latent: 4, hidden: 32, epochs: 300, learning_rate: 0.003, batch_size: 32}
+
+# Cohorts with a different schema, mapped onto the UCI columns by scripts/fetch_<name>.py
+# (hospital_fl/data/adapters.py). Every rule is listed here so the mapping is auditable.
+sources:
+  tehran:
+    url: https://archive.ics.uci.edu/static/public/412/z+alizadeh+sani.zip
+    file: Z-Alizadeh sani dataset.xlsx
+    citation: Alizadehsani et al. 2013, Z-Alizadeh Sani dataset, UCI id 412 (CC BY 4.0), 303 patients, Tehran
+    copy: {age: Age, trestbps: BP}                    # ours: theirs, value copied as is
+    equals: {sex: [Sex, Male], num: [Cath, Cad]}      # 1 when the source value equals the code, else 0
+    first_flag:                                       # first source flag that is set (1 / Y) wins
+      cp: {Typical Chest Pain: 1, Atypical: 2, Nonanginal: 3, default: 4}
+      restecg: {LVH: 2, St Elevation: 1, St Depression: 1, Tinversion: 1, default: 0}
+    above: {fbs: [FBS, 120]}                          # 1 when the source value is above the limit
+    # Not recorded in Tehran -> "?" (chol: only LDL/HDL/TG; exang: "Exertional CP" is N for all 303 rows)
+    unavailable: [chol, exang, thalach, oldpeak, slope, ca, thal]
 
 model:
-  hidden_units: 16
+  hidden_units: []            # selected by scripts/select_model.py (reports/model_selection.md): logistic regression
   dropout: 0.0
 
 train:
-  rounds: 10
-  local_epochs: 3
+  rounds: 40                  # ceiling; early stopping (patience) decides the actual number
+  local_epochs: 1             # fewer local steps per round = less client drift (was 3)
+  patience: 3                 # stop when aggregated validation loss has not improved for 3 rounds; 0 = off
+  min_delta: 0.001            # an improvement smaller than this does not count (and does not replace the kept round)
   batch_size: 16
   learning_rate: 0.01
   optimizer: adam
+  proximal_mu: 0.0            # FedProx: + mu/2 * ||w - w_global||^2 on every local step; 0 = plain FedAvg
+
+fixes:
+  # Which mean/std standardises a patient before the shared network.
+  #   local  = each hospital's own train statistics (four different z for one patient)
+  #   global = pooled moments collected once by a query round (only sums leave a hospital)
+  scaler: global
+  # Shift every logit by logit(pi_hospital) - logit(pi_global) at inference (label shift).
+  prior_correction: true
+
+ui:
+  # Streamlit inputs: [min, max, step, default] per raw feature
+  ranges:
+    age:      [28, 80, 1, 63]
+    sex:      [0, 1, 1, 1]        # 1 = male
+    cp:       [1, 4, 1, 4]        # chest pain type (4 = asymptomatic)
+    trestbps: [90, 200, 1, 140]   # resting blood pressure (mm Hg)
+    restecg:  [0, 2, 1, 0]        # resting ECG result
+    thalach:  [70, 200, 1, 150]   # maximum heart rate (bpm)
+    exang:    [0, 1, 1, 0]        # exercise-induced angina
+    oldpeak:  [0.0, 6.0, 0.1, 1.0]  # ST depression
+  # Human labels for the client page (the model only ever sees the codes above)
+  labels:
+    hospitals: {cleveland: Cleveland Clinic, hungarian: Budapest (Hungarian Institute of Cardiology),
+                switzerland: Zurich / Basel (Switzerland), va: Long Beach VA, tehran: Tehran (Shaheed Rajaei)}
+    cp: {1: typical angina, 2: atypical angina, 3: non-anginal pain, 4: asymptomatic}
+    restecg: {0: normal, 1: ST-T abnormality, 2: left-ventricular hypertrophy}
+    sex: {0: female, 1: male}
+    exang: {0: "no", 1: "yes"}
+  # Inputs that come from the exercise stress test; "test not done" imputes them (flags = 1)
+  exercise_test: [thalach, oldpeak, exang]
+  # Where the client page is served; the QR code on an intake sheet links here with the patient data
+  client_url: http://localhost:8501/

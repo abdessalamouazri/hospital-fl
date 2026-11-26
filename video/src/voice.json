@@ -1,0 +1,82 @@
+[
+ {
+  "id": "title",
+  "seconds": 31.152
+ },
+ {
+  "id": "problem",
+  "seconds": 21.0
+ },
+ {
+  "id": "architecture",
+  "seconds": 36.312
+ },
+ {
+  "id": "data",
+  "seconds": 40.296
+ },
+ {
+  "id": "features",
+  "seconds": 85.512
+ },
+ {
+  "id": "evidence",
+  "seconds": 48.384
+ },
+ {
+  "id": "standardise",
+  "seconds": 55.008
+ },
+ {
+  "id": "mlp",
+  "seconds": 33.144
+ },
+ {
+  "id": "loss",
+  "seconds": 49.056
+ },
+ {
+  "id": "adam",
+  "seconds": 49.248
+ },
+ {
+  "id": "fedavg",
+  "seconds": 48.576
+ },
+ {
+  "id": "results",
+  "seconds": 44.808
+ },
+ {
+  "id": "labelshift",
+  "seconds": 58.584
+ },
+ {
+  "id": "scaler",
+  "seconds": 36.792
+ },
+ {
+  "id": "drift",
+  "seconds": 29.328
+ },
+ {
+  "id": "fixescode",
+  "seconds": 68.304
+ },
+ {
+  "id": "after",
+  "seconds": 54.912
+ },
+ {
+  "id": "case",
+  "seconds": 60.84
+ },
+ {
+  "id": "casedecision",
+  "seconds": 70.152
+ },
+ {
+  "id": "fixes",
+  "seconds": 48.024
+ }
+]
